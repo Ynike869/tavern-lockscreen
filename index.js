@@ -1,9 +1,9 @@
-// 酒館鎖屏 v1.0.2（SillyTavern 擴充）
+// 酒館鎖屏 v1.0.3（SillyTavern 擴充）
 if (!window.__stlkExt) {
 window.__stlkExt = true;
 (function stlkMain(){
 'use strict';
-var VER='1.0.2';
+var VER='1.0.3';
 var INST=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 var EXT=!!window.__stlkExt;
 var P=EXT?window:(window.parent||window);
@@ -2239,6 +2239,11 @@ var top=0,bottom=P.innerHeight;
 try{
 var ch=PD.getElementById('chat'),sf=PD.getElementById('send_form');
 if(ch){var r=ch.getBoundingClientRect();if(r.height>50)top=Math.max(0,r.top);}
+['top-bar','top-settings-holder'].forEach(function(id){
+var tb=PD.getElementById(id);if(!tb)return;
+var q=tb.getBoundingClientRect(),cs=P.getComputedStyle(tb);
+if(q.height>10&&q.height<120&&q.top<80&&q.bottom>top&&cs.visibility!=='hidden'&&+cs.opacity>0.1)top=q.bottom;
+});
 if(sf){var r2=sf.getBoundingClientRect();if(r2.top>top+50)bottom=r2.top;}
 }catch(e){}
 if(veil.classList.contains('pill')){veil.style.top=Math.round(top+8)+'px';veil.style.height='';return;}
