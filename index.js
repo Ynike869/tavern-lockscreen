@@ -1,9 +1,9 @@
-// 酒館鎖屏 v1.0.1（SillyTavern 擴充）
+// 酒館鎖屏 v1.0.2（SillyTavern 擴充）
 if (!window.__stlkExt) {
 window.__stlkExt = true;
 (function stlkMain(){
 'use strict';
-var VER='1.0.1';
+var VER='1.0.2';
 var INST=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 var EXT=!!window.__stlkExt;
 var P=EXT?window:(window.parent||window);
@@ -1542,7 +1542,8 @@ sec('backup','備份與還原','換手機、清資料前先匯出',
 '<div class="stlk-btns"><button data-a="importFile">從檔案匯入</button><button data-a="importPaste">貼上文字匯入</button></div>'+
 '<textarea class="stlk-url stlk-imp" rows="3" placeholder="貼上匯出的設定文字，再按「貼上文字匯入」" style="display:none;margin-top:6px;resize:vertical"></textarea>'+
 '<input type="file" class="stlk-impfile" accept=".json,application/json,text/plain" style="display:none">')+
-sec('debug','排查工具','測量、紀錄、強制解鎖',
+sec('debug','排查工具','偵測檢查、紀錄、強制解鎖',
+'<div class="stlk-btns"><button data-a="chk" class="pri">偵測檢查（閒置、回覆中）</button></div>'+
 '<div class="stlk-btns"><button data-a="measure" class="pri">測量：平常</button><button data-a="measureLock" class="pri">測量：鎖屏中</button></div>'+
 '<small>各 5 秒，按下後放著別碰螢幕。「鎖屏中」會先鎖屏再量，看暫停後還剩什麼在跑；結果寫進下面紀錄</small>'+
 ck2('verboseLog','詳細紀錄','平常只記上鎖、解鎖、生成、被關掉；打開後連每次切換、焦點變化都記，前景每 30 秒記一次記憶體（排查用）')+
@@ -1630,6 +1631,7 @@ else if(a==='lock')lock('manual');
 else if(a==='unlock'){if(locked)unlock();else setPaused(false);log('force-unlock');}
 else if(a==='clear'){logs=[];save(LS_LOG,logs);renderLog();}
 else if(a==='copy')copyText(logs.join('\n'),e.target);
+else if(a==='chk')chkOpen();
 else if(a==='measure')measure(e.target,false);
 else if(a==='measureLock')measure(e.target,true);
 else if(a==='testSound')playDone(true);
@@ -1911,9 +1913,10 @@ if(hub&&!PD.getElementById('stlk-ext')){
 var d=PD.createElement('div');d.id='stlk-ext';
 d.innerHTML='<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>酒館鎖屏</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'+
 '<div class="inline-drawer-content"><label class="checkbox_label"><input type="checkbox" data-x="on"><span>離開酒館時自動鎖屏</span></label>'+
-'<div class="flex-container" style="margin:8px 0"><div class="menu_button menu_button_icon" data-x="set"><i class="fa-solid fa-gear"></i><span>鎖屏設定</span></div>'+
+'<div class="flex-container" style="margin:8px 0;flex-wrap:wrap"><div class="menu_button menu_button_icon" data-x="set"><i class="fa-solid fa-gear"></i><span>鎖屏設定</span></div>'+
 '<div class="menu_button menu_button_icon" data-x="lock"><i class="fa-solid fa-lock"></i><span>立即鎖屏</span></div>'+
-'<div class="menu_button menu_button_icon" data-x="app"><i class="fa-solid fa-heart-pulse"></i><span>酒館健康</span></div></div><small>v'+VER+'</small></div></div>';
+'<div class="menu_button menu_button_icon" data-x="app"><i class="fa-solid fa-heart-pulse"></i><span>酒館健康</span></div>'+
+'<div class="menu_button menu_button_icon" data-x="chk"><i class="fa-solid fa-stethoscope"></i><span>偵測檢查</span></div></div><small>v'+VER+'</small></div></div>';
 var c=d.querySelector('[data-x=on]');c.checked=!!cfg.enabled;
 c.addEventListener('change',function(){cfg.enabled=c.checked;save(LS_CFG,cfg);});
 d.addEventListener('click',extClick);hub.appendChild(d);extEls.push(d);
@@ -1928,7 +1931,7 @@ w.addEventListener('click',extClick);wand.appendChild(w);extEls.push(w);
 }
 function extClick(e){
 var b=e.target&&e.target.closest&&e.target.closest('[data-x]'),k=b&&b.getAttribute('data-x');
-if(k==='lock')lock('manual');else if(k==='set')openPanel();else if(k==='app')openApp();
+if(k==='lock')lock('manual');else if(k==='set')openPanel();else if(k==='app')openApp();else if(k==='chk')chkOpen();
 }
 var oldTold=false,mySrc=P.__stlkSrc;
 function extGuard(){
@@ -2134,9 +2137,11 @@ recvT=null;finishGen('received');
 }
 function onEnded(){if(recvT){P.clearTimeout(recvT);recvT=null;}P.setTimeout(function(){finishGen('ended');},100);}
 function onChatChanged(){gen=null;if(ntf&&ntf.state==='wait')setNtf(null);focusEnd();}
+var hooked=false;
 (function hookEvents(tries){
 var c=ctxGet();
 if(!c||!c.eventSource||!c.event_types){if((tries||0)<40){P.setTimeout(function(){hookEvents((tries||0)+1);},1500);return;}log('hook','找不到酒館事件，改用「看停止鍵」判斷生成中');return;}
+hooked=true;
 log('hook','接上酒館的生成事件'+(tries?'（等了 '+tries+' 次）':''));
 var es=c.eventSource,T=c.event_types;
 function onE(name,fn){
@@ -2213,6 +2218,21 @@ var t=a.effect.target;
 return!(t&&t.closest&&t.closest('#stlk-veil'));
 }catch(e){return false;}
 }
+function veilHit(){
+var c=veil&&veil.querySelector('.stlk-vc');if(!c)return '沒有動態島';
+var r=c.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+if(!r.width||x<0||y<0||x>P.innerWidth||y>P.innerHeight)return '不在畫面裡 '+Math.round(x)+','+Math.round(y);
+var t=PD.elementFromPoint(x,y);
+return t&&veil.contains(t)?'':'被蓋住：'+(t?descEl(t):'無');
+}
+function veilUp(){
+P.setTimeout(function(){
+var h=veilHit();if(!h||!veil)return;
+if(/^被蓋住/.test(h))veil.style.zIndex='2147483000';
+else if(veil.classList.contains('pill'))veil.style.top='64px';
+log('veil-up',h+' → '+(veilHit()||'修好了'));
+},400);
+}
 function placeVeil(){
 if(!veil)return;
 var top=0,bottom=P.innerHeight;
@@ -2245,7 +2265,7 @@ paintIdle();
 veil.addEventListener('click',function(){removeVeil();});
 PD.body.appendChild(veil);
 placeVeil();
-P.setTimeout(function(){if(veil)veil.classList.add('on');},30);
+P.setTimeout(function(){if(veil)veil.classList.add('on');},30);veilUp();
 veilIv=P.setInterval(paintIdle,30000);
 }
 var refreezeT=null;
@@ -2282,7 +2302,7 @@ veil.addEventListener('click',function(){removeVeil();log('veil','點掉');});
 PD.body.appendChild(veil);
 veilT0=Date.now();
 placeVeil();paintVeil();
-P.setTimeout(function(){if(veil)veil.classList.add('on');},30);
+P.setTimeout(function(){if(veil)veil.classList.add('on');},30);veilUp();
 veilIv=P.setInterval(function(){
 if(!PD.hasFocus())return;
 paintVeil();placeVeil();
@@ -2324,6 +2344,100 @@ if(isGenerating()){idleGen=0;if(!locked&&++focusN%3===0){pauseNew(focusAnims);if
 if(++idleGen>=3)focusEnd();
 },1000);
 on(P,'resize',placeVeil);
+var chk=null;
+function chkSig(){
+var b=PD.body,m=PD.getElementById('mes_stop'),c='',s=PD.getElementById('send_but');
+try{c=m?P.getComputedStyle(m).display:'';}catch(e){}
+return 'flag='+(b.getAttribute('data-generating')||'-')+' stop='+(m?(m.style.display||'空')+'/'+c:'沒有')+' send='+(s?P.getComputedStyle(s).display:'沒有');
+}
+function chkState(){
+return[isGenerating()?'生成中':'沒生成',focusOn?'回覆專注開':'',ecoIdle?'閒置中':'',frozen?'動畫幀停':'',locked?'鎖著':'',measuring?'測量中':'',
+veil?(veil.classList.contains('idle')?'休息膠囊':'動態島')+'('+(veilHit()||'看得到')+')':'',PD.visibilityState!=='visible'?'頁面='+PD.visibilityState:'',chkSig()].filter(Boolean).join(' ');
+}
+function chkMoving(ms,cb){
+var runs={},mut={},n=0,mo;
+eachAnimDoc(function(d){try{d.getAnimations().forEach(function(a){if(a.playState!=='running')return;var t=a.effect&&a.effect.target;if(t&&t.closest&&t.closest('#stlk-veil,#stlk-chk'))return;var k=(t?descEl(t):'?')+':'+(a.animationName||a.transitionProperty||a.constructor.name)+(a.effect.getTiming().iterations===Infinity?'∞':'');runs[k]=(runs[k]||0)+1;});}catch(e){}});
+try{
+mo=new P.MutationObserver(function(l){l.forEach(function(r){var t=r.target;if(t.closest&&t.closest('#stlk-veil,#stlk-chk'))return;n++;var k=descEl(t)+':'+r.attributeName;mut[k]=(mut[k]||0)+1;});});
+mo.observe(PD.documentElement,{attributes:true,subtree:true,attributeFilter:['style','class','transform']});
+}catch(e){}
+function top(o){return Object.keys(o).sort(function(a,b){return o[b]-o[a];}).slice(0,8).map(function(k){return k+'×'+o[k];}).join('、')||'沒有';}
+P.setTimeout(function(){
+if(mo)mo.disconnect();
+var vid=0;PD.querySelectorAll('video').forEach(function(v){if(!v.paused)vid++;});
+cb('還在跑的動畫：'+top(runs)+'\n   還在改樣式（'+n+' 次/'+ms/1000+' 秒）：'+top(mut)+'\n   播放中影片 '+vid+'、canvas '+PD.querySelectorAll('canvas').length+'、gif '+PD.querySelectorAll('img[src*=".gif"]').length);
+},ms);
+}
+function chkEnv(){
+var o=[],c=ctxGet(),K=['enabled','eco','ecoSec','idlePill','idleSec','genFocus','genPill','genVeil','freezeRaf','openFx','heavy'];
+o.push('鎖屏 v'+VER+(EXT?' 擴充':' 腳本')+'｜App '+(INAPP?'ラムネ館 '+(P.TavernApp.version||''):'不是')+'｜'+((PD.getElementById('version_display')||{}).textContent||'酒館版本不明'));
+o.push('瀏覽器：'+(String(P.navigator.userAgent).match(/(Android [\d.]+|iPhone OS [\d_]+|Chrome\/[\d.]+|Version\/[\d.]+)/g)||[]).join(' '));
+try{o.push('美化：'+(c&&c.powerUserSettings&&c.powerUserSettings.theme||'不明'));}catch(e){}
+o.push('設定：'+K.map(function(k){return k+'='+cfg[k];}).join(' '));
+o.push('同時有幾個鎖屏：'+PD.querySelectorAll('#stlk-ov').length+'｜主人是我='+(P.__stLock===api)+'｜酒館事件='+(hooked?'接上':'沒接上'));
+var ex={};PD.querySelectorAll('script[src*="/extensions/third-party/"]').forEach(function(x){var m=x.src.match(/third-party\/([^\/]+)/);if(m)ex[decodeURIComponent(m[1])]=1;});
+o.push('擴充：'+(Object.keys(ex).join('、')||'沒有'));
+var th=[];PD.querySelectorAll('iframe[id^="TH-script"]').forEach(function(f){th.push(f.id.replace(/^TH-script--/,'').replace(/--[0-9a-f-]{36}$/i,''));});
+o.push('酒館助手腳本：'+(th.join('、')||'沒有'));
+o.push('元素 '+PD.querySelectorAll('*').length+'、iframe '+PD.querySelectorAll('iframe').length);
+return o;
+}
+function chkOpen(){
+if(chk)return;
+if(panel)closePanel();if(app)closeApp();
+var box=PD.createElement('div');box.id='stlk-chk';
+box.innerHTML='<style>#stlk-chk{position:fixed;left:10px;width:calc(100vw - 20px);box-sizing:border-box;top:calc(100vh - 90px);transform:translateY(-100%);z-index:2147483001;background:#1f2430;color:#fff;border-radius:16px;padding:12px 14px;font:14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.45);text-align:left}'+
+'#stlk-chk b{display:block;font-size:15px}#stlk-chk p{margin:4px 0;color:#cfd6e4;font-size:13px}#stlk-chk .r{color:#ffd48a;font-size:12px;white-space:pre-line}#stlk-chk .bt{display:flex;gap:8px;margin-top:8px}'+
+'#stlk-chk button{flex:1;border:0;border-radius:10px;padding:9px;font-size:14px;background:#3b4256;color:#fff}#stlk-chk button.p{background:#e77aa4}#stlk-chk textarea{width:100%;height:34vh;box-sizing:border-box;background:#141822;color:#dfe6f3;border:1px solid #3b4256;border-radius:10px;font:11px/1.5 monospace;padding:8px}</style>'+
+'<b></b><p></p><div class="r"></div><div class="bt"></div>';
+PD.body.appendChild(box);
+var T0=Date.now(),tl=[],last='',wakes={},ticks=0,res=[],step=0,old={a:cfg.ecoSec,b:cfg.idleSec},iv,tIdle=0,seenGen=0,moved={},off=[];
+function sec(){return((Date.now()-T0)/1000).toFixed(1);}
+function ui(t,p,bt){box.querySelector('b').textContent=t;box.querySelector('p').textContent=p;box.querySelector('.bt').innerHTML=bt||'';}
+function onEv(e){
+if(e.target&&e.target.closest&&e.target.closest('#stlk-chk'))return;
+var k=e.type+(e.isTrusted?'':'(模擬)')+'@'+(e.target&&e.target.tagName?descEl(e.target):'文件');wakes[k]=(wakes[k]||0)+1;
+}
+eachAnimDoc(function(d){ECO_EV.concat('scroll').forEach(function(ev){d.addEventListener(ev,onEv,{capture:true,passive:true});off.push([d,ev]);});});
+function close(){
+P.clearInterval(iv);off.forEach(function(x){try{x[0].removeEventListener(x[1],onEv,{capture:true});}catch(e){}});
+cfg.ecoSec=old.a;cfg.idleSec=old.b;box.remove();chk=null;lastAct=Date.now();
+}
+function snap(tag){chkMoving(2000,function(t){moved[tag]=1;tl.push(sec()+' ◆'+tag+'：'+chkState()+'\n   '+t);});}
+function done(){
+step=3;P.clearInterval(iv);
+cfg.ecoSec=old.a;cfg.idleSec=old.b;
+var w=Object.keys(wakes).sort(function(a,b){return wakes[b]-wakes[a];}).slice(0,12).map(function(k){return k+'×'+wakes[k];}).join('、')||'沒有';
+var out=['【酒館鎖屏 偵測檢查】'+new Date().toLocaleString()].concat(chkEnv(),['結果：'+res.join('｜'),'計時器：'+ticks+' 下/'+sec()+' 秒','收到的操作：'+w,'— 經過 —'],tl,['— 紀錄 —'],logs.slice(-14)).join('\n');
+ui('檢查完了','按「複製結果」，貼給幫你看的人。裡面沒有聊天內容。','<button class="p" data-c="copy">複製結果</button><button data-c="x">關閉</button>');
+box.querySelector('.r').innerHTML='<textarea readonly></textarea>';box.querySelector('textarea').value=out;
+}
+function idleEnd(ok){res.push('閒置='+(ok?'有抓到':'沒抓到'));snap('閒置');step=2;P.setTimeout(function(){if(step===2)ui('② 送一則訊息給角色','照平常那樣送出，等它回完。動態島有沒有出現都沒關係。','<button data-c="end">回完了／跳過</button><button data-c="x">取消</button>');},2100);}
+function tick(){
+ticks++;
+var s=chkState();if(s!==last){last=s;tl.push(sec()+' '+s);if(tl.length>60)tl.splice(30,1);}
+var r=box.querySelector('.r');
+if(step===1){
+var left=Math.ceil(18-(Date.now()-tIdle)/1000);
+r.textContent='停手 '+Math.round((Date.now()-lastAct)/1000)+' 秒｜還有 '+Math.max(0,left)+' 秒';
+if(veil&&veil.classList.contains('idle'))idleEnd(true);else if(left<=0)idleEnd(false);
+}else if(step===2){
+r.textContent=isGenerating()?'有偵測到正在回覆':seenGen?'回覆結束':'還沒偵測到回覆';
+if(isGenerating()){if(!seenGen){seenGen=Date.now();res.push('生成=有抓到');}if(!moved['回覆中']&&Date.now()-seenGen>2500){moved['回覆中']=1;snap('回覆中');}}
+else if(seenGen&&!moved.fin){moved.fin=1;P.setTimeout(function(){if(step===2)done();},2500);}
+}
+}
+box.addEventListener('click',function(e){
+var k=e.target.getAttribute&&e.target.getAttribute('data-c');
+if(k==='x')close();
+else if(k==='go'){step=1;tIdle=lastAct=Date.now();cfg.ecoSec=3;cfg.idleSec=10;ui('① 手放開，別碰螢幕','大約 10～18 秒，檢查有沒有偵測到你沒在動。');}
+else if(k==='end'){if(!seenGen)res.push('生成=沒抓到');done();}
+else if(k==='copy')copyText(box.querySelector('textarea').value,e.target);
+});
+iv=P.setInterval(tick,500);
+chk=box;
+ui('偵測檢查','兩個步驟，大約一分鐘：先放著不碰，再送一則訊息。','<button class="p" data-c="go">開始</button><button data-c="x">取消</button>');
+}
 function parseRgb(c){
 var m=String(c).match(/rgba?\(([^)]+)\)/);if(!m)return null;
 var v=m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat);
