@@ -1,9 +1,9 @@
-// 酒館鎖屏 v1.0.5（SillyTavern 擴充）
+// 酒館鎖屏 v1.0.6（SillyTavern 擴充）
 if (!window.__stlkExt) {
 window.__stlkExt = true;
 (function stlkMain(){
 'use strict';
-var VER='1.0.5';
+var VER='1.0.6';
 var INST=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 var EXT=!!window.__stlkExt;
 var P=EXT?window:(window.parent||window);
@@ -2002,6 +2002,53 @@ function extClick(e){
 var b=e.target&&e.target.closest&&e.target.closest('[data-x]'),k=b&&b.getAttribute('data-x');
 if(k==='lock')lock('manual');else if(k==='set')openPanel();else if(k==='app')openApp();else if(k==='chk')chkOpen();
 }
+var LS_RL='stlk.reloaded',upNew='',upIv=null,upToast=null,upAt=0,upTs=[];
+function upNewer(a,b){
+var x=String(a).split('.'),y=String(b).split('.');
+for(var i=0;i<3;i++){var d=(+x[i]||0)-(+y[i]||0);if(d)return d>0;}
+return false;
+}
+function upDone(){try{return P.sessionStorage.getItem(LS_RL)||'';}catch(e){return VER;}}
+function upSkip(v){try{P.sessionStorage.setItem(LS_RL,v);return true;}catch(e){return false;}}
+function upCheck(){
+if(!EXT||upNew||P.__stLock!==api)return;
+var sc=PD.querySelector('script[src*="tavern-lockscreen"][src*="index.js"]');
+if(!sc)return;
+P.fetch(sc.src.replace(/index\.js.*$/,'manifest.json')+'?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(m){
+var v=m&&m.version;
+if(upNew||!v||!upNewer(v,VER)||upDone()===v||P.__stLock!==api)return;
+upNew=v;log('update','有新版 v'+v+'，等沒在用的時候刷新');
+if(!upIv)upIv=P.setInterval(upTick,1000);
+}).catch(function(){});
+}
+function upCalm(){
+if(PD.visibilityState!=='visible'||locked||unlocking||isGenerating()||(gen&&!gen.done))return false;
+if(Date.now()-lastAct<5000||Date.now()<pickUntil)return false;
+var ta=PD.getElementById('send_textarea');if(ta&&ta.value.trim())return false;
+if(PD.querySelector('dialog[open], #curEditTextarea, .edit_textarea, .reasoning_edit_textarea, #stlk-chk'))return false;
+if((panel&&panel.style.display!=='none'&&panel.style.display)||PD.documentElement.classList.contains('stlk-appon'))return false;
+var f=PD.activeElement;return!(f&&f!==ta&&(/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(f.tagName)||f.isContentEditable));
+}
+function upStop(){if(upIv){P.clearInterval(upIv);upIv=null;}if(upToast){try{P.toastr.clear(upToast);}catch(e){}upToast=null;}upAt=0;}
+function upTick(){
+if(P.__stLock!==api){upStop();return;}
+if(!upCalm()){if(upAt){upAt=0;if(upToast){try{P.toastr.clear(upToast);}catch(e){}upToast=null;}}return;}
+if(!upAt){
+upAt=Date.now();
+try{upToast=P.toastr.info('4 秒後自動刷新酒館，新版才會生效。點這裡可以先不刷新。','酒館鎖屏更新到 v'+upNew,{timeOut:0,extendedTimeOut:0,onclick:function(){upSkip(upNew);upToast=null;upStop();log('update','先不刷新');}});}catch(e){}
+return;
+}
+if(Date.now()-upAt<4000)return;
+var v=upNew;upStop();
+if(!upSkip(v))return;
+log('update','自動刷新，換成 v'+v);flushLog();
+P.location.reload();
+}
+function upSoon(l){l.forEach(function(ms){upTs.push(P.setTimeout(upCheck,ms));});}
+if(EXT){
+upSoon([20000,75000]);
+on(PD,'click',function(e){if(e.target&&e.target.closest&&e.target.closest('.btn_update, .extensions_info, dialog.popup')){upTs.forEach(function(t){P.clearTimeout(t);});upTs=[];upSoon([3000,9000,25000]);}},true);
+}
 var oldTold=false,mySrc=P.__stlkSrc;
 function extGuard(){
 extUi();
@@ -2606,6 +2653,7 @@ try{setFrozen(false,true);while(rafQ.length)drip();}catch(e){}
 try{var tp=timingPatched.splice(0,timingPatched.length);for(var ti=0;ti<tp.length;ti++)tp[ti]();}catch(e){}
 try{PD.documentElement.classList.remove('stlk-paused','stlk-appon');markHid(false);}catch(e){}
 try{P.clearInterval(beatIv);}catch(e){}
+try{upStop();upTs.forEach(function(t){P.clearTimeout(t);});}catch(e){}
 try{log('STOP',why+' | 腳本iframe='+thFrames()+' 鎖著='+(locked?1:0)+' | '+memStr());}catch(e){}
 if(why!=='replaced'&&!REVIVED){
 try{
