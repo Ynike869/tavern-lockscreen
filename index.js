@@ -1,9 +1,9 @@
-// 酒館鎖屏 v1.0.4（SillyTavern 擴充）
+// 酒館鎖屏 v1.0.5（SillyTavern 擴充）
 if (!window.__stlkExt) {
 window.__stlkExt = true;
 (function stlkMain(){
 'use strict';
-var VER='1.0.4';
+var VER='1.0.5';
 var INST=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 var EXT=!!window.__stlkExt;
 var P=EXT?window:(window.parent||window);
@@ -573,9 +573,10 @@ var l=lockAnims;lockAnims=[];
 for(var i=0;i<l.length;i++){try{if(l[i].playState==='paused')l[i].play();}catch(e){}}
 }
 var lockAnims=[];
-var lockIv=P.setInterval(function(){if(locked&&!unlocking&&PD.visibilityState==='visible')pauseNew(lockAnims,!cfg.pauseIframes);},4000);
+var lockIv=P.setInterval(function(){if(locked&&!unlocking&&PD.visibilityState==='visible'){ovGuard();if(locked)pauseNew(lockAnims,!cfg.pauseIframes);}},4000);
 function diag(){
 if(!locked)return;
+ovGuard();if(!locked)return;
 try{
 var r=ov.getBoundingClientRect(),cs=P.getComputedStyle(ov);
 var top=PD.elementFromPoint(P.innerWidth/2,P.innerHeight/2);
@@ -618,7 +619,31 @@ try{var h=hiddenEls[i];if(h[1])h[0].style.setProperty('visibility',h[1],h[2]);el
 }
 hiddenEls=[];
 }
+function unhide(el){
+var did=false;
+['content-visibility','visibility','opacity','pointer-events'].forEach(function(k){
+if(el.style.getPropertyPriority(k)==='important'){el.style.removeProperty(k);did=true;}
+});
+if(el.hasAttribute('data-sttts-panel-hidden')){el.removeAttribute('data-sttts-panel-hidden');did=true;}
+return did;
+}
+var freeN=0;
+function freeOv(){
+var a=unhide(ov),b=unhide(fxHost);
+if(a||b)log('unhide','別的擴充把鎖屏藏起來了，已經拿掉');
+}
+var ovMo=new P.MutationObserver(function(){if(locked&&freeN++<40)freeOv();});
+[ov,fxHost].forEach(function(e){ovMo.observe(e,{attributes:true,attributeFilter:['style','data-sttts-panel-hidden']});});
+function ovBad(){
+var c=P.getComputedStyle(ov),r=ov.getBoundingClientRect();
+return c.display==='none'||c.visibility!=='visible'||c.pointerEvents==='none'||r.width<10||r.height<10;
+}
+function ovGuard(){
+if(!locked||unlocking||PD.visibilityState!=='visible')return;
+try{freeOv();if(ovBad()){log('ov-bad','鎖屏被藏住，自動解開');unlock();}}catch(e){}
+}
 function showOv(){
+freeN=0;freeOv();
 if(ov.parentNode!==PD.body||ov.nextSibling!==fxHost||fxHost.nextSibling){PD.body.appendChild(ov);PD.body.appendChild(fxHost);}
 ov.style.display='block';
 ov.classList.add('on');
@@ -1458,6 +1483,7 @@ var a=bg.a;
 app.style.backgroundColor='rgb('+[bg.r,bg.g,bg.b].map(function(x){return Math.round(x*a+base*(1-a));}).join(',')+')';
 }catch(e){app.style.backgroundColor='#fff';}
 if(app.parentNode!==PD.body||app.nextSibling)PD.body.appendChild(app);
+unhide(app);P.setTimeout(function(){unhide(app);},60);
 app.classList.add('on');
 PD.documentElement.classList.add('stlk-appon');
 scanApp();
@@ -1771,6 +1797,7 @@ renderChips();
 var lookEl=panel.querySelector('details[data-g=look]');
 if(lookEl&&lookEl.open)renderGallery();
 if(panel.parentNode!==PD.body||panel.nextSibling)PD.body.appendChild(panel);
+unhide(panel);P.setTimeout(function(){unhide(panel);},60);
 P.setTimeout(function(){
 var r=panel.querySelector('.stlk-sheet').getBoundingClientRect();
 log('panel','sheet top='+Math.round(r.top)+' bottom='+Math.round(r.bottom)+' h='+Math.round(r.height)+' vh='+P.innerHeight);
@@ -2586,7 +2613,7 @@ try{
 }catch(e){}
 }
 try{
-P.clearInterval(probe);P.clearInterval(lockIv);P.clearInterval(pumpIv);
+P.clearInterval(probe);ovMo.disconnect();P.clearInterval(lockIv);P.clearInterval(pumpIv);
 if(ntfIv)P.clearInterval(ntfIv);musStop();if(actx){try{actx.close();}catch(e){}}if(recvT)P.clearTimeout(recvT);
 for(var so=0;so<stOff.length;so++)stOff[so]();
 if(rzT)P.clearTimeout(rzT);if(hidT)P.clearTimeout(hidT);
