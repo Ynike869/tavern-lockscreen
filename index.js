@@ -1,9 +1,9 @@
-// 酒館鎖屏 v1.0.6（SillyTavern 擴充）
+// 酒館鎖屏 v1.0.7（SillyTavern 擴充）
 if (!window.__stlkExt) {
 window.__stlkExt = true;
 (function stlkMain(){
 'use strict';
-var VER='1.0.6';
+var VER='1.0.7';
 var INST=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 var EXT=!!window.__stlkExt;
 var P=EXT?window:(window.parent||window);
@@ -1532,7 +1532,7 @@ var OPTS=[
 ['onSmall','視窗明顯縮小時鎖','小窗模式用，只看寬度'],
 ['onBlur','失去焦點時鎖','容易誤判，預設關'],
 ['pauseIframes','連腳本/插件 iframe 的動畫也暫停',''],
-['music','鎖屏音樂播放器','連動 QuietRoom 的 now playing：播放中才顯示，可切歌、暫停'],
+['music','鎖屏音樂播放器','連動播歌側欄 Melody、QuietRoom：播放中才顯示，可切歌、暫停'],
 ['island','動態島','等回覆時頂端一顆膠囊計時，完成時展開一下'],
 ['notify','鎖屏通知','顯示「正在回覆／生成完畢」，只保留最新一則'],
 ['notifyPreview','通知顯示回覆開頭','鎖屏上會露出內容，介意就關著'],
@@ -2067,7 +2067,30 @@ var sp=box.querySelectorAll('.hp-np-ctrl > span');
 var b=sp[1]?sp[1].querySelectorAll('button'):[];
 return{prev:b[0],play:box.querySelector('.hp-play'),next:b[2],cur:sp[0],dur:sp[2]};
 }
+function melBox(){var r=PD.getElementById('mel-root');return r&&r.querySelector('[data-a="play"]')?r:null;}
+function melInfo(r){
+var q=function(s){var e=r.querySelector(s);return e?e.textContent.trim():'';},t=q('[data-r="t"]');
+if(!t||t==='還沒有歌')return null;
+var sd=r.querySelector('.mel-side'),on=r.querySelector('.mel-fl.on span'),sk=r.querySelector('input.mel-sk');
+return{on:r.classList.contains('is-play'),t:t,a:q('[data-r="a"]'),l:on?on.textContent.trim():'',c:(sd&&sd.dataset.cv)||'',p:sk?+sk.value/10:0,t1:q('[data-r="t1"]'),t2:q('[data-r="t2"]')};
+}
+function musNow(){var m=melBox(),i=m&&melInfo(m),b=npBox();return i&&(i.on||!b||!b.classList.contains('is-playing'))?i:null;}
+function setPlayIc(playing){
+var svg=musEl.querySelector('button[data-m=play] svg');
+if(svg.getAttribute('data-i')!==(playing?'1':'0')){svg.innerHTML=playing?ICON_PAUSE:ICON_PLAY;svg.setAttribute('data-i',playing?'1':'0');}
+}
 function paintMusic(){
+var mi=cfg.music?musNow():null;
+if(mi){
+if(mi.on)musSeen=true;
+musEl.classList.toggle('on',musSeen);ov.classList.toggle('has-mus',musSeen);
+if(!musSeen)return;
+musEl.querySelector('.stlk-mt').textContent=mi.t;musEl.querySelector('.stlk-ma').textContent=mi.a;musEl.querySelector('.stlk-ml').textContent=mi.l;
+musEl.querySelector('.stlk-mc').style.backgroundImage=mi.c;
+musEl.querySelector('.stlk-mb i').style.width=Math.max(0,Math.min(100,mi.p))+'%';
+var ts=musEl.querySelectorAll('.stlk-mtm span');ts[0].textContent=mi.t1;ts[1].textContent=mi.t2;
+setPlayIc(mi.on);return;
+}
 var box=cfg.music?npBox():null;
 var playing=!!(box&&box.classList.contains('is-playing'));
 if(playing)musSeen=true;
@@ -2088,12 +2111,15 @@ var pct=fill?parseFloat(fill.style.getPropertyValue('--p'))||0:0;
 musEl.querySelector('.stlk-mb i').style.width=Math.max(0,Math.min(100,pct))+'%';
 var b=npBtns(box),tm=musEl.querySelectorAll('.stlk-mtm span');
 tm[0].textContent=b.cur?b.cur.textContent:'';tm[1].textContent=b.dur?b.dur.textContent:'';
-var svg=musEl.querySelector('button[data-m=play] svg'),want=playing?ICON_PAUSE:ICON_PLAY;
-if(svg.getAttribute('data-i')!==(playing?'1':'0')){svg.innerHTML=want;svg.setAttribute('data-i',playing?'1':'0');}
+setPlayIc(playing);
 }
 musEl.addEventListener('click',function(e){
 var btn=e.target&&e.target.closest&&e.target.closest('button[data-m]');
 if(!btn)return;
+if(musNow()){
+var mb=melBox().querySelector('[data-a="'+btn.getAttribute('data-m')+'"]');if(mb){mb.click();log('music','mel '+btn.getAttribute('data-m'));}
+P.setTimeout(paintMusic,150);P.setTimeout(paintMusic,600);return;
+}
 var box=npBox();if(!box)return;
 var b=npBtns(box)[btn.getAttribute('data-m')];
 if(b){b.click();log('music',btn.getAttribute('data-m'));}
@@ -2101,7 +2127,7 @@ P.setTimeout(paintMusic,150);P.setTimeout(paintMusic,600);
 });
 function musStart(){
 musSeen=false;
-var box=npBox();if(box&&box.classList.contains('is-playing'))musSeen=true;
+var box=npBox(),mi=musNow();if((box&&box.classList.contains('is-playing'))||(mi&&mi.on))musSeen=true;
 paintMusic();
 if(musIv)P.clearInterval(musIv);
 musIv=P.setInterval(function(){if(locked&&PD.hasFocus())paintMusic();},1000);
